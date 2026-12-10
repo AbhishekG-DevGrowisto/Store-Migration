@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { COLLECTIONS_FORMAT } from './constants.js';
+import { csvToData } from './collections-csv.js';
 
 /** Accepts a collections.json path or an export folder. */
 export function resolveExportFile(input) {
@@ -31,20 +32,38 @@ export function validateCollectionsFile(input) {
     counts: data && Array.isArray(data.collections) ? countTypes(data.collections) : null,
   });
 
+  const isCsv = /\.csv$/i.test(file);
   let data;
-  try {
-    data = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (e) {
-    errors.push(e.code === 'ENOENT' ? `File not found: ${file}` : `Cannot read ${file} as JSON: ${e.message}`);
-    return result();
-  }
-
-  if (!data || typeof data !== 'object' || data.format !== COLLECTIONS_FORMAT) {
-    errors.push(`Not a collections export (format should be "${COLLECTIONS_FORMAT}").`);
-    return result();
+  if (isCsv) {
+    let text;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch (e) {
+      errors.push(e.code === 'ENOENT' ? `File not found: ${file}` : `Cannot read ${file}: ${e.message}`);
+      return result();
+    }
+    const parsed = csvToData(text);
+    errors.push(...parsed.errors);
+    if (!parsed.data) return result();
+    data = parsed.data;
+  } else {
+    try {
+      data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (e) {
+      errors.push(e.code === 'ENOENT' ? `File not found: ${file}` : `Cannot read ${file} as JSON: ${e.message}`);
+      return result();
+    }
+    if (!data || typeof data !== 'object' || data.format !== COLLECTIONS_FORMAT) {
+      errors.push(`Not a collections export (format should be "${COLLECTIONS_FORMAT}").`);
+      return result();
+    }
   }
   if (!data.source || typeof data.source.shop !== 'string' || !data.source.shop) {
-    errors.push('source.shop is missing, so the source store cannot be checked.');
+    errors.push(
+      isCsv
+        ? 'The "source_shop" column is empty or missing, so the source store cannot be checked. Keep that column from the export.'
+        : 'source.shop is missing, so the source store cannot be checked.',
+    );
   }
   if (!Array.isArray(data.collections)) {
     errors.push('"collections" must be a list.');
@@ -76,17 +95,19 @@ export function validateCollectionsFile(input) {
     if (n > 1) errors.push(`Duplicate handle "${handle}" appears ${n} times.`);
   }
 
-  // Compare with manifest.json next to the file.
+  // Compare with manifest.json next to the file. A CSV is meant to be edited, so its counts are not compared.
   const manifestPath = path.join(path.dirname(file), 'manifest.json');
   let manifest = null;
-  try {
-    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  } catch (e) {
-    warnings.push(
-      e.code === 'ENOENT'
-        ? 'manifest.json is missing, so the counts cannot be checked.'
-        : `manifest.json cannot be read: ${e.message}`,
-    );
+  if (!isCsv) {
+    try {
+      manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    } catch (e) {
+      warnings.push(
+        e.code === 'ENOENT'
+          ? 'manifest.json is missing, so the counts cannot be checked.'
+          : `manifest.json cannot be read: ${e.message}`,
+      );
+    }
   }
   if (manifest) {
     const counts = countTypes(data.collections);

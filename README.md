@@ -214,9 +214,12 @@ store has any `write_*` scope.
 Starts one **bulk operation** (a read job), polls until it finishes, downloads the JSONL result and writes:
 
 ```
-exports/<nickname>/<YYYY-MM-DD-HHmmss>/collections.json
+exports/<nickname>/<YYYY-MM-DD-HHmmss>/collections.json   full export (used by default for import)
+exports/<nickname>/<YYYY-MM-DD-HHmmss>/collections.csv    same data, editable in a spreadsheet
 exports/<nickname>/<YYYY-MM-DD-HHmmss>/manifest.json
 ```
+
+See [Editing collections in a spreadsheet (CSV)](#editing-collections-in-a-spreadsheet-csv).
 
 Exported per collection: handle, title, description HTML, sort order, template suffix, image (URL, alt text),
 SEO (title, description), smart-collection rules (`appliedDisjunctively` and each rule), metafields
@@ -231,15 +234,16 @@ An existing export folder is **never overwritten**.
 
 ### `migrate validate <file>`
 
-`<file>` is an export folder or a `collections.json`. Checks the format, required fields, smart rules,
-counts against `manifest.json`, and duplicate handles. Prints `SUCCESS`, `PARTIAL` or `FAILED`.
+`<file>` is an export folder, a `collections.json`, or a `.csv` file. Checks the format, required fields,
+smart rules, counts against `manifest.json` (JSON only - a CSV is meant to be edited, so its counts are not
+compared), and duplicate handles. Prints `SUCCESS`, `PARTIAL` or `FAILED`.
 
 ### `migrate import collections --to <nickname> [--file <path>] [--dry-run]`
 
 | Option | Meaning |
 |---|---|
 | `--to <nickname>` | Destination store (required). |
-| `--file <path>` | Export folder or `collections.json`. Default: the **newest** export folder in `exports/` (any store; the path used is printed). |
+| `--file <path>` | Export folder, `collections.json`, or an edited **`.csv`**. Default: the **newest** export folder in `exports/` (any store; the path used is printed). |
 | `--dry-run` | Read queries only. Prints would-create, would-update and warnings. Sends **no** changes. |
 
 A real import is refused unless **all** are true:
@@ -251,6 +255,44 @@ A real import is refused unless **all** are true:
 - you type the full shop domain when asked (there is no `--yes` option)
 
 `--dry-run` is allowed even when `allowWrites` is `false` (it sends no writes). A `source` store is always refused.
+
+## Editing collections in a spreadsheet (CSV)
+
+Every export also writes `collections.csv` (one row per collection). You can edit it in Excel, Google Sheets
+or any editor, delete the rows you do not want, add new rows, and import it:
+
+```bash
+node bin/migrate.js validate exports/old-store/<folder>/collections.csv
+node bin/migrate.js import collections --to new-store --file exports/old-store/<folder>/collections.csv --dry-run
+node bin/migrate.js import collections --to new-store --file exports/old-store/<folder>/collections.csv
+```
+
+The import then works exactly as described below: rows are matched by `handle`; only the collections that are
+in the CSV are created or updated, so **deleting a row means "do not touch that collection"** (it never deletes
+anything in the store). This is the way to import only selected collections.
+
+| Column | Meaning |
+|---|---|
+| `handle` | Required and unique. The match key. Changing it creates a different collection. |
+| `title` | Required. |
+| `type` | Required: `manual` or `smart`. |
+| `sort_order` | For example `MANUAL`, `BEST_SELLING`, `ALPHA_ASC`, `CREATED_DESC`. |
+| `template_suffix` | Theme template suffix, or empty. |
+| `description_html` | HTML description. |
+| `image_url`, `image_alt` | Collection image URL (must be public) and alt text. |
+| `seo_title`, `seo_description` | SEO fields. |
+| `applied_disjunctively` | Smart only: `TRUE` = any rule matches, `FALSE` = all rules must match. |
+| `rules_json` | Smart only: JSON list of rules, for example `[{"column":"TAG","relation":"EQUALS","condition":"sale"}]`. |
+| `product_handles` | Manual only: product handles separated by `\|`, in the order you want. |
+| `metafields_json` | JSON list: `[{"namespace":"custom","key":"badge","type":"single_line_text_field","value":"Hot"}]`. |
+| `source_shop` | **Keep this column.** It is how the tool refuses to import into the shop the file came from. A CSV without it is refused. |
+
+CSV tips:
+- Open the file as UTF-8 (the file has a byte-order mark so Excel does this by default). Save as **CSV UTF-8**,
+  not as `.xlsx`.
+- Keep the header row. Column order does not matter. Unknown extra columns are ignored.
+- Edit the JSON cells carefully; the validator tells you the row number if a cell is not valid JSON.
+- Always run `validate` and `--dry-run` on an edited CSV before the real import.
 
 ## How the import behaves
 
@@ -294,7 +336,9 @@ A real import is refused unless **all** are true:
 bin/migrate.js            CLI entry point
 src/auth.js               login (client credentials); token kept in memory only
 src/api/                  graphql(), writeGraphql(), throttling and retries
-src/export/               bulk export of collections
+src/export/               bulk export of collections (JSON + CSV)
+src/csv.js                small CSV reader/writer
+src/collections-csv.js    collections <-> CSV conversion
 src/import/               read lookups, plan (dry run), import
 src/commands/index.js     doctor / export / import / validate
 src/validate.js           export file validation
@@ -337,9 +381,13 @@ backups/                  pre-update backups (not committed)
 **Scope**
 
 - **Collections only.** Products, files, pages, blogs, menus, redirects and other resources are not migrated yet.
-- **No selection yet.** Export always exports **all** collections; import imports **every** collection in the
-  file. There is no `--handles`, `--type` or "only new" option yet. Because import matches by handle, running it
-  again creates only collections that do not exist yet, but it **updates all existing ones**.
+- **No selection options yet.** Export always exports **all** collections; import imports **every** collection in
+  the file. There is no `--handles`, `--type` or "only new" option yet. To import only some collections, delete the
+  other rows in the CSV (see [CSV](#editing-collections-in-a-spreadsheet-csv)). Because import matches by handle,
+  every collection in the file that already exists is **updated**.
+- **CSV limits:** spreadsheets cap a cell at about 32,000 characters (very long descriptions can be cut off when
+  saved from Excel), may rewrite values that look like numbers or dates, and treat text starting with `=`, `+`, `-`
+  or `@` as a formula. Check the dry run output before importing an edited CSV.
 - Only one store pair at a time; no scheduling or incremental sync.
 
 **Data that is not or only partly copied**

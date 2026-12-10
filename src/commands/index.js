@@ -110,6 +110,8 @@ export async function exportCollectionsCommand(deps, { from }) {
   deps.log(`Export ${result.status}: ${c.collections} collection(s) (${c.manual} manual, ${c.smart} smart); the store reports ${c.storeReported}.`);
   for (const r of result.reasons) deps.log(`  - ${r}`);
   deps.log(`Folder: ${result.folder}`);
+  deps.log('Files: collections.json (full export), collections.csv (editable in a spreadsheet), manifest.json');
+  deps.log('To import an edited CSV: migrate import collections --to <nickname> --file <path-to>/collections.csv --dry-run');
   return result.status === 'SUCCESS' ? 0 : 2;
 }
 

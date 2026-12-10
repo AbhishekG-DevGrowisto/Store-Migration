@@ -3,6 +3,7 @@ import path from 'node:path';
 import { API_VERSION, COLLECTIONS_FORMAT, COLLECTIONS_FORMAT_VERSION, TOOL_NAME } from '../constants.js';
 import { ApiError, MigrateError } from '../errors.js';
 import { formatStamp } from '../util.js';
+import { collectionsToCsv } from '../collections-csv.js';
 import { startBulkQuery, waitForBulk, downloadJsonl } from './bulk.js';
 import { COLLECTIONS_BULK_QUERY, COLLECTIONS_COUNT_QUERY } from './queries.js';
 import { mapBulkLines } from './mapper.js';
@@ -88,10 +89,11 @@ export async function runExport({ client, rootDir, now = () => new Date(), sleep
       smart: counts.smart,
       storeReported: expected,
     },
-    files: { collections: 'collections.json' },
+    files: { collections: 'collections.json', collectionsCsv: 'collections.csv' },
     bulkOperation: { id: op.id, status: final.status, objectCount: final.objectCount ?? null },
   };
   writeNew(path.join(folder, 'collections.json'), JSON.stringify(data, null, 2) + '\n');
+  writeNew(path.join(folder, 'collections.csv'), collectionsToCsv(data));
   writeNew(path.join(folder, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 
   return { status, reasons, folder, manifest };
