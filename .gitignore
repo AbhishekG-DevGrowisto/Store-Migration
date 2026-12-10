@@ -1,0 +1,5 @@
+.env
+stores.json
+exports/
+backups/
+node_modules/

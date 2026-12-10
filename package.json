@@ -1,0 +1,22 @@
+{
+  "name": "shopify-migrate",
+  "version": "0.1.0",
+  "description": "Copy Shopify data between stores with the official GraphQL Admin API (checkpoint 1: collections).",
+  "type": "module",
+  "bin": {
+    "migrate": "./bin/migrate.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "safety-check": "node scripts/safety-check.js",
+    "test": "node scripts/safety-check.js && node --test"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "commander": "^15.1.0",
+    "dotenv": "^18.0.10"
+  }
+}
